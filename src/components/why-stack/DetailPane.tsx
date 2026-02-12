@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import type { HypothesisWithRelations } from "@/app/actions/hypotheses";
 import { updateHypothesis, createHypothesis, createChildHypothesisAndEdge, addEvidenceSimple, addChallengeSimple, updateEvidence, deleteEvidence, archiveHypothesis, deleteHypothesis, generateAIExecutiveSummary, deleteExecutiveSummary, ExecutiveSummaryData, generateValidationSuggestions, ValidationSuggestionsData, removeValidationSuggestion, deleteValidationSuggestions } from "@/app/actions/hypotheses";
 import { OwnerWatcherSection } from "./OwnerWatcherSection";
+import { LinkedLinearIssues } from "./LinkedLinearIssues";
 import {
   HypothesisFormData,
   DEFAULT_HYPOTHESIS_FORM,
@@ -187,6 +188,7 @@ export const DetailPane = forwardRef<DetailPaneHandle, DetailPaneProps>(
   
   // Actions menu state
   const [showActionsMenu, setShowActionsMenu] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
   
   // Check if executive summary is stale (content updated after summary was generated)
@@ -410,12 +412,15 @@ export const DetailPane = forwardRef<DetailPaneHandle, DetailPaneProps>(
     setHasBeenModified(true);
   };
 
-  const handleAddEvidence = async () => {
-    if (!hypothesis || !newEvidenceText.trim()) return;
-    const result = await addEvidenceSimple(hypothesis.id, newEvidenceText.trim(), currentUserId, session?.user?.name || undefined);
+  const handleAddEvidence = async (textOverride?: string) => {
+    const text = textOverride ?? newEvidenceText.trim();
+    if (!hypothesis || !text) return;
+    const result = await addEvidenceSimple(hypothesis.id, text, currentUserId, session?.user?.name || undefined);
     if (result.ok) {
-      setNewEvidenceText("");
-      setIsAddingEvidence(false);
+      if (!textOverride) {
+        setNewEvidenceText("");
+        setIsAddingEvidence(false);
+      }
       // Update confidence immediately if cascade result is available
       if (result.data?.cascadeResult?.updated) {
         const thisUpdate = result.data.cascadeResult.updated.find(
@@ -539,12 +544,15 @@ export const DetailPane = forwardRef<DetailPaneHandle, DetailPaneProps>(
   ) || [];
 
   // Challenge handlers (similar to evidence handlers)
-  const handleAddChallenge = async () => {
-    if (!hypothesis || !newChallengeText.trim()) return;
-    const result = await addChallengeSimple(hypothesis.id, newChallengeText.trim(), currentUserId, session?.user?.name || undefined);
+  const handleAddChallenge = async (textOverride?: string) => {
+    const text = textOverride ?? newChallengeText.trim();
+    if (!hypothesis || !text) return;
+    const result = await addChallengeSimple(hypothesis.id, text, currentUserId, session?.user?.name || undefined);
     if (result.ok) {
-      setNewChallengeText("");
-      setIsAddingChallenge(false);
+      if (!textOverride) {
+        setNewChallengeText("");
+        setIsAddingChallenge(false);
+      }
       // Update confidence immediately if cascade result is available
       if (result.data?.cascadeResult?.updated) {
         const thisUpdate = result.data.cascadeResult.updated.find(
@@ -797,7 +805,17 @@ export const DetailPane = forwardRef<DetailPaneHandle, DetailPaneProps>(
   }
 
   return (
-    <div ref={containerRef} className="h-full flex flex-col bg-white">
+    <div ref={containerRef} className="h-full flex flex-col bg-white relative">
+      {/* Link copied toast */}
+      {linkCopied && (
+        <div className="absolute top-2 left-1/2 -translate-x-1/2 z-50 bg-slate-800 text-white text-sm px-3 py-1.5 rounded-lg shadow-lg flex items-center gap-2 animate-fade-in">
+          <svg className="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+          </svg>
+          Link copied!
+        </div>
+      )}
+      
       {/* Header */}
       <div className="px-5 py-4 border-b border-slate-100">
         <div className="flex items-center justify-between">
@@ -819,6 +837,26 @@ export const DetailPane = forwardRef<DetailPaneHandle, DetailPaneProps>(
               <span className="text-xs text-slate-400">
                 ✓ Saved
               </span>
+            )}
+            
+            {/* Copy Link Button */}
+            {hypothesis && (
+              <button
+                onClick={() => {
+                  const url = new URL(window.location.href);
+                  url.searchParams.set("id", hypothesis.id);
+                  navigator.clipboard.writeText(url.toString());
+                  setLinkCopied(true);
+                  setTimeout(() => setLinkCopied(false), 2000);
+                }}
+                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded transition-colors"
+                aria-label="Copy link"
+                title="Copy link"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                </svg>
+              </button>
             )}
             
             {/* Actions Menu */}
@@ -843,8 +881,11 @@ export const DetailPane = forwardRef<DetailPaneHandle, DetailPaneProps>(
                         handleArchive();
                         setShowActionsMenu(false);
                       }}
-                      className="w-full px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-50 transition-colors"
+                      className="w-full px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-50 transition-colors flex items-center gap-2"
                     >
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+                      </svg>
                       Archive
                     </button>
                     <button
@@ -852,8 +893,11 @@ export const DetailPane = forwardRef<DetailPaneHandle, DetailPaneProps>(
                         handleDelete();
                         setShowActionsMenu(false);
                       }}
-                      className="w-full px-3 py-2 text-left text-sm text-rose-600 hover:bg-rose-50 transition-colors"
+                      className="w-full px-3 py-2 text-left text-sm text-rose-600 hover:bg-rose-50 transition-colors flex items-center gap-2"
                     >
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                      </svg>
                       Delete
                     </button>
                   </div>
@@ -908,6 +952,21 @@ export const DetailPane = forwardRef<DetailPaneHandle, DetailPaneProps>(
             placeholder="Add tags..."
             className="w-full px-0 py-1 text-sm text-slate-600 placeholder:text-slate-400 border-0 focus:outline-none focus:ring-0 bg-transparent"
           />
+
+          {/* Linked Linear Issues */}
+          {hypothesis && (
+            <LinkedLinearIssues
+              description={form.description}
+              hypothesisStatement={form.statement}
+              onAddEvidence={async (text, type) => {
+                if (type === "support") {
+                  await handleAddEvidence(text);
+                } else {
+                  await handleAddChallenge(text);
+                }
+              }}
+            />
+          )}
 
           {/* Executive Summary & Validation Suggestions - AI generated */}
           {hypothesis && (

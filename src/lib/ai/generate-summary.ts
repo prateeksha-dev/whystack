@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { getCompanyContext } from "@/app/actions/settings";
+import { type LinearIssue, formatIssueForAI } from "@/lib/linear";
 
 export interface ExecutiveSummaryResult {
   validationPlan: string;      // How this hypothesis will be validated (children description)
@@ -129,7 +130,8 @@ export async function generateExecutiveSummary(
   hypothesisConfidence: number,
   hypothesisIsNew: boolean,
   children: HypothesisContext[],
-  parentChain: ParentContext[] // From immediate parent to root
+  parentChain: ParentContext[], // From immediate parent to root
+  linkedLinearIssues?: LinearIssue[] // Optional Linear issues linked in description
 ): Promise<ExecutiveSummaryResult> {
   const anthropic = getAnthropicClient();
   
@@ -166,6 +168,15 @@ export async function generateExecutiveSummary(
     }
   }
   
+  // Build Linear issues context
+  let linearContext = "";
+  if (linkedLinearIssues && linkedLinearIssues.length > 0) {
+    linearContext = "\nLINKED LINEAR ISSUES (implementation/execution work):\n";
+    for (const issue of linkedLinearIssues) {
+      linearContext += formatIssueForAI(issue) + "\n\n";
+    }
+  }
+  
   // Calculate progress stats
   const stats = calculateProgressStats(children);
   const ownStatus = hypothesisIsNew ? "in progress (awaiting documentation)" : `${hypothesisConfidence}% confidence`;
@@ -191,7 +202,7 @@ export async function generateExecutiveSummary(
   const prompt = `You are creating an executive summary for a hypothesis in a research/validation system.
 ${companySection}
 HYPOTHESIS: "${hypothesisStatement}"
-${childrenContext}${parentContext}${statsContext}
+${childrenContext}${parentContext}${linearContext}${statsContext}
 
 IMPORTANT RULES FOR INTERPRETING STATUS:
 - "Proposed - not yet evaluated" means work may be in progress but HASN'T BEEN RECORDED in this system yet. Don't assume nothing has been done - just that we don't have data to report on.
@@ -200,12 +211,13 @@ IMPORTANT RULES FOR INTERPRETING STATUS:
 - Keep a balanced, factual tone. Avoid dramatic language like "nothing has been done" or "critical gaps" - we simply don't have visibility into unevaluated items.
 - Don't make doomsday predictions. If items are unevaluated, that's just an information gap, not evidence of problems.
 - Evidence can be "supporting" (confirms the hypothesis) or "challenging" (raises doubts or counter-arguments). Both types are valuable - challenges help identify risks and refine thinking.
+- If Linear issues are linked, incorporate their status and progress into your summary. Linear issues represent the actual implementation/execution work being done to validate the hypothesis.
 
 Generate THREE separate paragraphs (respond in JSON format):
 
-1. "validationPlan": One short paragraph (2-3 sentences) describing HOW this hypothesis will be validated. What are the key sub-hypotheses that need to be proven? If there are no sub-hypotheses, describe what would need to be true to validate this.
+1. "validationPlan": One short paragraph (2-3 sentences) describing HOW this hypothesis will be validated. What are the key sub-hypotheses that need to be proven? If there are linked Linear issues, mention what work is being done.
 
-2. "progressSummary": One short paragraph (2-3 sentences) describing the CURRENT STATE of validation based on recorded data. For evaluated items, report their confidence. For proposed items, simply note they are "in progress" or "awaiting documentation" - don't assume the worst.
+2. "progressSummary": One short paragraph (2-3 sentences) describing the CURRENT STATE of validation based on recorded data. For evaluated items, report their confidence. For proposed items, simply note they are "in progress" or "awaiting documentation". If Linear issues are linked, incorporate their status (completed, in progress, blocked, etc.) into the progress report.
 
 3. "biggerPicture": ${parentChain.length > 0 
   ? `One short paragraph (2-3 sentences) explaining how proving/disproving this hypothesis affects the parent hypotheses. Focus on the logical relationship, not dramatic stakes.`

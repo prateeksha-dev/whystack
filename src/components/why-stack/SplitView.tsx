@@ -13,18 +13,20 @@ import { SearchModal } from "./SearchModal";
 
 interface SplitViewProps {
   hypotheses: HypothesisWithRelations[];
+  initialSelectedId?: string | null;
 }
 
 function getRootHypotheses(hypotheses: HypothesisWithRelations[]) {
   return hypotheses.filter((h) => h.parents.length === 0);
 }
 
-export function SplitView({ hypotheses }: SplitViewProps) {
+export function SplitView({ hypotheses, initialSelectedId }: SplitViewProps) {
   const router = useRouter();
   const { data: session } = useSession();
   const currentUserId = session?.user?.id;
   const currentUserName = session?.user?.name;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId ?? null);
+  const [hasInitialized, setHasInitialized] = useState(!!initialSelectedId);
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [addingParentId, setAddingParentId] = useState<string | null>(null);
   // Highlighted add row (keyboard navigation only, not activated yet)
@@ -46,12 +48,20 @@ export function SplitView({ hypotheses }: SplitViewProps) {
 
   const rootHypotheses = useMemo(() => getRootHypotheses(hypotheses), [hypotheses]);
 
-  // Auto-select first root hypothesis on initial load only
+  // Auto-select first root hypothesis on initial load (only if no initial selection from URL)
   useEffect(() => {
-    if (selectedId === null && !isAddingNew && highlightedAddParentId === undefined && rootHypotheses.length > 0) {
+    if (!hasInitialized && selectedId === null && !isAddingNew && highlightedAddParentId === undefined && rootHypotheses.length > 0) {
       setSelectedId(rootHypotheses[0].id);
+      setHasInitialized(true);
     }
-  }, [rootHypotheses, selectedId, isAddingNew, highlightedAddParentId]);
+  }, [rootHypotheses, selectedId, isAddingNew, highlightedAddParentId, hasInitialized]);
+
+  // Expand to show the selected hypothesis if it came from URL
+  useEffect(() => {
+    if (initialSelectedId && listRef.current) {
+      listRef.current.expandToHypothesis(initialSelectedId);
+    }
+  }, [initialSelectedId]);
 
   // Handle `?` key for shortcuts modal and Cmd/Ctrl+K for search
   useEffect(() => {
@@ -89,6 +99,15 @@ export function SplitView({ hypotheses }: SplitViewProps) {
     setIsAddingNew(false);
     setAddingParentId(null);
     setHighlightedAddParentId(undefined); // Clear any add row highlight
+    
+    // Update URL with selected hypothesis ID
+    const url = new URL(window.location.href);
+    if (id) {
+      url.searchParams.set("id", id);
+    } else {
+      url.searchParams.delete("id");
+    }
+    window.history.pushState({}, "", url.toString());
   };
 
   // Handler for search selection - expands tree to show the selected hypothesis

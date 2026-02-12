@@ -1465,6 +1465,7 @@ export async function generateAIExecutiveSummary(hypothesisId: string): Promise<
       select: {
         id: true,
         statement: true,
+        description: true,
         confidence: true,
         tags: true,
         _count: {
@@ -1489,13 +1490,24 @@ export async function generateAIExecutiveSummary(hypothesisId: string): Promise<
     // Fetch parent chain
     const parentChain = await fetchParentChain(hypothesisId);
 
+    // Fetch linked Linear issues from description
+    let linkedLinearIssues: import("@/lib/linear").LinearIssue[] = [];
+    if (hypothesis.description) {
+      const { extractLinearIdentifiers, fetchLinearIssues } = await import("@/lib/linear");
+      const identifiers = extractLinearIdentifiers(hypothesis.description);
+      if (identifiers.length > 0) {
+        linkedLinearIssues = await fetchLinearIssues(identifiers);
+      }
+    }
+
     // Generate executive summary using AI
     const result = await generateExecutiveSummary(
       hypothesis.statement,
       hypothesis.confidence,
       isNew,
       children,
-      parentChain
+      parentChain,
+      linkedLinearIssues
     );
 
     if (!result.success) {

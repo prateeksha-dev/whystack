@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import type { HypothesisWithRelations } from "@/app/actions/hypotheses";
 import { SplitView } from "./SplitView";
 import { GraphView } from "./GraphView";
@@ -13,14 +14,31 @@ interface HypothesesViewProps {
 }
 
 export function HypothesesView({ hypotheses }: HypothesesViewProps) {
+  const searchParams = useSearchParams();
+  const router = useRouter();
   const [viewMode, setViewMode] = useState<ViewMode>("list");
-  const [graphSelectedId, setGraphSelectedId] = useState<string | null>(null);
+  
+  // Get initial selected ID from URL
+  const urlSelectedId = searchParams.get("id");
+  const [graphSelectedId, setGraphSelectedId] = useState<string | null>(urlSelectedId);
 
   const graphSelectedHypothesis = hypotheses.find((h) => h.id === graphSelectedId) || null;
 
+  // Update URL when graph selection changes
   const handleSelectFromGraph = useCallback((id: string) => {
     setGraphSelectedId(id);
+    // Update URL without full navigation
+    const url = new URL(window.location.href);
+    url.searchParams.set("id", id);
+    window.history.pushState({}, "", url.toString());
   }, []);
+
+  // Sync graph selection with URL on initial load
+  useEffect(() => {
+    if (urlSelectedId && !graphSelectedId) {
+      setGraphSelectedId(urlSelectedId);
+    }
+  }, [urlSelectedId, graphSelectedId]);
 
   // List view - use the original SplitView as-is
   if (viewMode === "list") {
@@ -62,7 +80,7 @@ export function HypothesesView({ hypotheses }: HypothesesViewProps) {
           </div>
         </div>
 
-        <SplitView hypotheses={hypotheses} />
+        <SplitView hypotheses={hypotheses} initialSelectedId={urlSelectedId} />
       </div>
     );
   }
